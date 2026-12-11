@@ -4,3 +4,4 @@ ccxt
 smartmoneyconcepts
 pandas
 numpy
+requests

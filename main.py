@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -8,6 +11,7 @@ from typing import Any
 import ccxt
 import numpy as np
 import pandas as pd
+import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -15,8 +19,129 @@ from smartmoneyconcepts import smc
 
 BASE_DIR = Path(__file__).resolve().parent
 SYMBOL = "BTC/USDT"
+ALLOWED_BOT_TIMEFRAMES = {"1h", "1d"}  # Minimal timeframe 1h
 
-app = FastAPI(title="Trading Dashboard SMC — BTC/USDT", version="1.0.0")
+logger = logging.getLogger("smc_bot")
+logging.basicConfig(level=logging.INFO)
+
+_seen_signal_keys: set[tuple[str, str, str, int]] = set()
+_bot_seeded = False
+
+
+def _get_telegram_creds() -> tuple[str, str]:
+    return (
+        os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
+        os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+    )
+
+
+def send_telegram_message(text: str) -> tuple[bool, str]:
+    token, chat_id = _get_telegram_creds()
+    if not token or not chat_id:
+        return False, "TELEGRAM_BOT_TOKEN atau TELEGRAM_CHAT_ID belum diisi."
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    try:
+        resp = requests.post(
+            url,
+            json={
+                "chat_id": chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            },
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            return True, "OK"
+        return False, f"HTTP {resp.status_code}: {resp.text}"
+    except Exception as exc:
+        return False, str(exc)
+
+
+def format_signal_telegram(sig: dict[str, Any]) -> str:
+    icon = "🟢" if sig.get("direction") == "LONG" else "🔴"
+    lines = [
+        f"{icon} <b>SINYAL {sig.get('direction')} — {SYMBOL}</b>",
+        f"⏱ Timeframe: <b>{sig.get('timeframe')}</b>",
+        f"📊 Indikator: <b>{sig.get('indicator')}</b>",
+        f"🎯 Entry: <code>{sig.get('entry'):,.2f}</code>",
+    ]
+    if sig.get("sl") is not None:
+        lines.append(f"🛑 Stop Loss: <code>{sig['sl']:,.2f}</code>")
+    if sig.get("tp1") is not None:
+        lines.append(f"✅ TP1: <code>{sig['tp1']:,.2f}</code>")
+    if sig.get("tp2") is not None:
+        lines.append(f"✅ TP2: <code>{sig['tp2']:,.2f}</code>")
+    if sig.get("tp3") is not None:
+        lines.append(f"✅ TP3: <code>{sig['tp3']:,.2f}</code>")
+    if sig.get("note"):
+        lines.append(f"📝 Info: {sig['note']}")
+    lines.append(f"🕒 Waktu: {sig.get('time_str', '-')}")
+    return "\n".join(lines)
+
+
+def _scan_signals_1h_plus() -> list[dict[str, Any]]:
+    """Fetch 1h & 1d candles and return signals with timeframe >= 1h sorted oldest-first."""
+    df_1h = fetch_ohlcv_df("1h", limit=180)
+    df_1d = fetch_ohlcv_df("1d", limit=150)
+
+    waves_1h = calculate_waves_1h(df_1h)
+    liq_1h = calculate_liquidity(df_1h, timeframe="1h", swing_length=5)
+    structure_1d = calculate_structure_and_hologram_1d(df_1d, num_bins=28)
+
+    signals = [
+        s
+        for s in (waves_1h["signals"] + liq_1h["sweeps"] + structure_1d["signals"])
+        if s.get("timeframe") in ALLOWED_BOT_TIMEFRAMES
+    ]
+    signals.sort(key=lambda s: s["time"])
+    return signals
+
+
+async def _telegram_monitor_loop() -> None:
+    global _bot_seeded
+    interval = max(30, int(os.getenv("TELEGRAM_CHECK_INTERVAL", "60")))
+
+    while True:
+        token, chat_id = _get_telegram_creds()
+        if token and chat_id:
+            try:
+                signals = await asyncio.to_thread(_scan_signals_1h_plus)
+                if not _bot_seeded:
+                    for sig in signals:
+                        key = (sig["timeframe"], sig["indicator"], sig["direction"], int(sig["time"]))
+                        _seen_signal_keys.add(key)
+                    _bot_seeded = True
+                    ok, msg = await asyncio.to_thread(
+                        send_telegram_message,
+                        f"🤖 <b>Bot SMC {SYMBOL} Aktif!</b>\n"
+                        f"Memantau sinyal timeframe minimal <b>1h</b> (Waves 1h, Liquidity 1h, Daily BOS 1d).",
+                    )
+                    logger.info("Telegram startup notification: %s (%s)", ok, msg)
+                else:
+                    for sig in signals:
+                        key = (sig["timeframe"], sig["indicator"], sig["direction"], int(sig["time"]))
+                        if key not in _seen_signal_keys:
+                            _seen_signal_keys.add(key)
+                            ok, msg = await asyncio.to_thread(
+                                send_telegram_message, format_signal_telegram(sig)
+                            )
+                            logger.info("Sent Telegram signal %s: %s (%s)", key, ok, msg)
+            except Exception as exc:
+                logger.warning("Telegram monitor loop error: %s", exc)
+        await asyncio.sleep(interval)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(_telegram_monitor_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="Trading Dashboard SMC — BTC/USDT", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -543,8 +668,36 @@ async def get_dashboard() -> dict[str, Any]:
 
 
 @app.get("/api/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok", "symbol": SYMBOL}
+async def health() -> dict[str, Any]:
+    token, chat_id = _get_telegram_creds()
+    return {
+        "status": "ok",
+        "symbol": SYMBOL,
+        "telegram_configured": bool(token and chat_id),
+        "bot_min_timeframe": "1h",
+    }
+
+
+@app.get("/api/test-telegram")
+async def test_telegram() -> dict[str, Any]:
+    """Kirim pesan tes + sinyal terbaru (>= 1h) ke Telegram untuk memastikan bot terhubung."""
+    token, chat_id = _get_telegram_creds()
+    if not token or not chat_id:
+        raise HTTPException(
+            status_code=400,
+            detail="TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID belum disetel di Environment Variables.",
+        )
+    signals = await asyncio.to_thread(_scan_signals_1h_plus)
+    latest = signals[-1] if signals else None
+    text = (
+        "✅ <b>Tes Koneksi Bot Telegram Berhasil!</b>\n"
+        "Filter aktif: minimal timeframe <b>1h</b> (1h & 1d).\n\n"
+        + (format_signal_telegram(latest) if latest else "Belum ada sinyal aktif.")
+    )
+    ok, detail = await asyncio.to_thread(send_telegram_message, text)
+    if not ok:
+        raise HTTPException(status_code=502, detail=f"Gagal kirim ke Telegram: {detail}")
+    return {"status": "sent", "detail": detail}
 
 
 if __name__ == "__main__":
