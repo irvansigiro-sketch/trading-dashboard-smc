@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BTC/USDT — Smart Money Concepts Trading Dashboard</title>
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    :root {
+      --bg-app: #090d14;
+      --bg-panel: #0f1520;
+      --bg-header: #131b29;
+      --border: #1e293b;
+      --text-main: #e2e8f0;
+      --text-muted: #8b9bb4;
+      --bull: #10b981;
+      --bull-soft: rgba(16, 185, 129, 0.16);
+      --bear: #ef4444;
+      --bear-soft: rgba(239, 68, 68, 0.16);
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 52px;
+      min-height: 52px;
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-badge {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .ticker-box {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding-left: 12px;
+      border-left: 1px solid var(--border);
+    }
+
+    .ticker-price {
+      font-size: 17px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ticker-change {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .ticker-change.up {
+      color: var(--bull);
+      background: var(--bull-soft);
+    }
+
+    .ticker-change.down {
+      color: var(--bear);
+      background: var(--bear-soft);
+    }
+
+    .metrics-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .metric-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #0b111b;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+    }
+
+    .metric-pill span.label {
+      color: var(--text-muted);
+    }
+
+    .metric-pill span.val {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: #0b111b;
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 6px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--bull);
+      box-shadow: 0 0 8px var(--bull);
+      animation: pulse 1.8s infinite;
+    }
+
+    .dot.paused {
+      background: var(--gold);
+      box-shadow: none;
+      animation: none;
+    }
+
+    .dot.error {
+      background: var(--bear);
+      box-shadow: 0 0 8px var(--bear);
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    button.btn {
+      background: #172133;
+      color: var(--text-main);
+      border: 1px solid #2a3954;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    button.btn:hover {
+      background: #1e2c44;
+      border-color: var(--accent);
+    }
+
+    /* Main Workspace: 4 Charts Left + Signal Log Right */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 370px;
+      gap: 6px;
+      padding: 6px;
+      min-height: 0;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .chart-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .chart-header {
+      height: 34px;
+      min-height: 34px;
+      padding: 0 10px;
+      background: rgba(19, 27, 41, 0.85);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chart-title {
+      font-weight: 600;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tf-tag {
+      background: #1d283a;
+      color: var(--accent);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 3px;
+    }
+
+    .chart-body {
+      flex: 1;
+      position: relative;
+      min-height: 0;
+      width: 100%;
+    }
+
+    .chart-mount {
+      position: absolute;
+      inset: 0;
+    }
+
+    /* Volume Hologram Canvas Overlay on Chart 4 */
+    #hologram-canvas {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* Right Signal Log Panel */
+    .signal-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .signal-panel-header {
+      padding: 10px 12px;
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .signal-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .signal-title-row h2 {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .count-badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .filter-tabs {
+      display: flex;
+      gap: 5px;
+    }
+
+    .filter-tab {
+      flex: 1;
+      text-align: center;
+      padding: 4px 6px;
+      border-radius: 5px;
+      background: #0b111b;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-tab.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .signal-table-wrap {
+      flex: 1;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .signal-table-wrap::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .signal-table-wrap::-webkit-scrollbar-thumb {
+      background: #233046;
+      border-radius: 3px;
+    }
+
+    table.signal-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+    }
+
+    table.signal-table thead th {
+      position: sticky;
+      top: 0;
+      background: #111826;
+      color: var(--text-muted);
+      text-align: left;
+      padding: 7px 8px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      z-index: 2;
+    }
+
+    table.signal-table tbody tr {
+      border-bottom: 1px solid rgba(30, 41, 59, 0.7);
+      transition: background 0.12s;
+    }
+
+    table.signal-table tbody tr:hover {
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    table.signal-table td {
+      padding: 7px 8px;
+      vertical-align: top;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dir-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .dir-badge.LONG {
+      color: var(--bull);
+      background: var(--bull-soft);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .dir-badge.SHORT {
+      color: var(--bear);
+      background: var(--bear-soft);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .sig-meta {
+      color: var(--text-muted);
+      font-size: 10.5px;
+      margin-top: 2px;
+    }
+
+    .levels-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 10.5px;
+    }
+
+    .lvl-tp { color: #34d399; }
+    .lvl-sl { color: #fbbf24; }
+    .lvl-note { color: var(--text-muted); }
+
+    .signal-footer {
+      padding: 7px 12px;
+      border-top: 1px solid var(--border);
+      background: #0b111b;
+      color: var(--text-muted);
+      font-size: 10.5px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .empty-state {
+      padding: 24px 12px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 1120px) {
+      html, body { overflow: auto; }
+      .app-shell { height: auto; min-height: 100vh; }
+      .workspace { grid-template-columns: 1fr; }
+      .charts-grid { grid-template-columns: 1fr; grid-template-rows: repeat(4, 340px); }
+      .signal-panel { height: 420px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-title">
+          <span>BTC/USDT</span>
+          <span class="brand-badge">SMC • BINANCE LIVE</span>
+        </div>
+        <div class="ticker-box">
+          <span class="ticker-price" id="last-price">--</span>
+          <span class="ticker-change" id="price-change">--</span>
+        </div>
+      </div>
+
+      <div class="metrics-bar">
+        <div class="metric-pill">
+          <span class="label">Waves 1h:</span>
+          <span class="val" id="metric-waves">--</span>
+        </div>
+        <div class="metric-pill">
+          <span class="label">ATR 1h:</span>
+          <span class="val" id="metric-atr">--</span>
+        </div>
+        <div class="metric-pill">
+          <span class="label">Daily BOS:</span>
+          <span class="val" id="metric-bos">--</span>
+        </div>
+        <div class="metric-pill">
+          <span class="label">1d POC:</span>
+          <span class="val" style="color: var(--gold);" id="metric-poc">--</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="live-indicator">
+          <span class="dot" id="live-dot"></span>
+          <span id="live-status">Memuat data...</span>
+        </div>
+        <button class="btn" id="btn-toggle-auto">Pause</button>
+        <button class="btn" id="btn-refresh">Refresh</button>
+      </div>
+    </header>
+
+    <!-- Main 4-Chart Grid + Right Signal Log Panel -->
+    <main class="workspace">
+      <section class="charts-grid">
+        <!-- Chart 1: 1m Real-Time & Micro Liquidity -->
+        <article class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">
+              <span class="tf-tag">1m</span>
+              <span>Real-Time &amp; Micro Liquidity Sweeps</span>
+            </div>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:#ef4444"></i>Swing High</span>
+              <span><i class="legend-dot" style="background:#10b981"></i>Swing Low</span>
+              <span><i class="legend-dot" style="background:#f59e0b"></i>Sweep SL</span>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-mount" id="chart-1m"></div>
+          </div>
+        </article>
+
+        <!-- Chart 2: 1h Waves Trend Ribbon + TP1/TP2/TP3 -->
+        <article class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">
+              <span class="tf-tag">1h</span>
+              <span>Waves Trend Ribbon + TP1/TP2/TP3 (2x ATR)</span>
+            </div>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:#10b981"></i>Bull Wave</span>
+              <span><i class="legend-dot" style="background:#ef4444"></i>Bear Wave</span>
+              <span><i class="legend-dot" style="background:#38bdf8"></i>TP 2x ATR</span>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-mount" id="chart-waves"></div>
+          </div>
+        </article>
+
+        <!-- Chart 3: 1h Liquidity Sweeps & Reversals -->
+        <article class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">
+              <span class="tf-tag">1h</span>
+              <span>Liquidity — Confirmed Swings, Sweeps &amp; SL</span>
+            </div>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:#a855f7"></i>Liquidity Sweep</span>
+              <span><i class="legend-dot" style="background:#f59e0b"></i>Stop Loss</span>
+            </div>
+          </div>
+          <div class="chart-body">
+            <div class="chart-mount" id="chart-liq-1h"></div>
+          </div>
+        </article>
+
+        <!-- Chart 4: 1d Structure (BOS) & Horizontal Volume Hologram -->
+        <article class="chart-card">
+          <div class="chart-header">
+            <div class="chart-title">
+              <span class="tf-tag">1d</span>
+              <span>Daily Structure (BOS) &amp; Volume Hologram</span>
+            </div>
+            <div class="chart-legend">
+              <span><i class="legend-dot" style="background:#38bdf8"></i>BOS</span>
+              <span><i class="legend-dot" style="background:#f59e0b"></i>POC</span>
+              <span><i class="legend-dot" style="background:#10b981"></i>Vol Buy/Sell</span>
+            </div>
+          </div>
+          <div class="chart-body" id="chart-1d-body">
+            <div class="chart-mount" id="chart-1d"></div>
+            <canvas id="hologram-canvas"></canvas>
+          </div>
+        </article>
+      </section>
+
+      <!-- Right Signal Log Panel -->
+      <aside class="signal-panel">
+        <div class="signal-panel-header">
+          <div class="signal-title-row">
+            <h2>Log Sinyal Real-Time</h2>
+            <span class="count-badge" id="signal-count">0</span>
+          </div>
+          <div class="filter-tabs" id="filter-tabs">
+            <button class="filter-tab active" data-filter="ALL">Semua</button>
+            <button class="filter-tab" data-filter="Waves">Waves</button>
+            <button class="filter-tab" data-filter="Liquidity">Liquidity</button>
+            <button class="filter-tab" data-filter="Daily">BOS 1d</button>
+          </div>
+        </div>
+
+        <div class="signal-table-wrap">
+          <table class="signal-table">
+            <thead>
+              <tr>
+                <th>Waktu / TF</th>
+                <th>Sinyal</th>
+                <th>Entry</th>
+                <th>TP / SL</th>
+              </tr>
+            </thead>
+            <tbody id="signal-tbody">
+              <tr>
+                <td colspan="4" class="empty-state">Mengambil data dari Binance...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="signal-footer">
+          <span id="footer-updated">Update: --</span>
+          <span>Interval: 5s</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const REFRESH_MS = 5000;
+    let autoRefresh = true;
+    let refreshTimer = null;
+    let isFirstLoad = true;
+    let activeFilter = "ALL";
+    let latestSignals = [];
+    let latestHologram = null;
+
+    const fmtPrice = (v) =>
+      v === null || v === undefined
+        ? "-"
+        : Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function createBaseChart(containerId) {
+      const el = document.getElementById(containerId);
+      const chart = LightweightCharts.createChart(el, {
+        layout: {
+          background: { type: "solid", color: "#0f1520" },
+          textColor: "#94a3b8",
+          fontSize: 11,
+        },
+        grid: {
+          vertLines: { color: "rgba(30, 41, 59, 0.55)" },
+          horzLines: { color: "rgba(30, 41, 59, 0.55)" },
+        },
+        crosshair: {
+          mode: LightweightCharts.CrosshairMode.Normal,
+        },
+        rightPriceScale: {
+          borderColor: "#1e293b",
+          scaleMargins: { top: 0.12, bottom: 0.12 },
+        },
+        timeScale: {
+          borderColor: "#1e293b",
+          timeVisible: true,
+          secondsVisible: false,
+        },
+      });
+
+      const candles = chart.addCandlestickSeries({
+        upColor: "#10b981",
+        downColor: "#ef4444",
+        borderVisible: false,
+        wickUpColor: "#10b981",
+        wickDownColor: "#ef4444",
+      });
+
+      const resizeObserver = new ResizeObserver((entries) => {
+        if (!entries.length) return;
+        const { width, height } = entries[0].contentRect;
+        if (width > 0 && height > 0) {
+          chart.applyOptions({ width, height });
+          if (containerId === "chart-1d") {
+            drawVolumeHologram();
+          }
+        }
+      });
+      resizeObserver.observe(el);
+
+      return { chart, candles, el, priceLines: [], extraSeries: [] };
+    }
+
+    function clearPriceLines(ctx) {
+      ctx.priceLines.forEach((pl) => {
+        try {
+          ctx.candles.removePriceLine(pl);
+        } catch (_) {}
+      });
+      ctx.priceLines = [];
+    }
+
+    function addPriceLine(ctx, options) {
+      const pl = ctx.candles.createPriceLine(options);
+      ctx.priceLines.push(pl);
+      return pl;
+    }
+
+    function clearExtraSeries(ctx) {
+      ctx.extraSeries.forEach((s) => {
+        try {
+          ctx.chart.removeSeries(s);
+        } catch (_) {}
+      });
+      ctx.extraSeries = [];
+    }
+
+    // Initialize 4 Charts
+    const c1m = createBaseChart("chart-1m");
+    const cWaves = createBaseChart("chart-waves");
+    const cLiq1h = createBaseChart("chart-liq-1h");
+    const c1d = createBaseChart("chart-1d");
+
+    // Waves Ribbon Lines on Chart 2
+    const waveFastSeries = cWaves.chart.addLineSeries({
+      lineWidth: 2,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const waveSlowSeries = cWaves.chart.addLineSeries({
+      lineWidth: 2,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+    const waveMidSeries = cWaves.chart.addLineSeries({
+      lineWidth: 1,
+      lineStyle: LightweightCharts.LineStyle.Dotted,
+      priceLineVisible: false,
+      lastValueVisible: false,
+    });
+
+    // Redraw Volume Hologram whenever Chart 4 pans/zooms
+    c1d.chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+      requestAnimationFrame(drawVolumeHologram);
+    });
+
+    function drawVolumeHologram() {
+      const canvas = document.getElementById("hologram-canvas");
+      const container = document.getElementById("chart-1d-body");
+      if (!canvas || !container || !latestHologram) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (width <= 0 || height <= 0) return;
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const priceScaleWidth = 68;
+      const rightEdge = width - priceScaleWidth;
+      const maxBarWidth = Math.min(130, Math.max(55, width * 0.24));
+
+      const bins = latestHologram.bins || [];
+      for (const bin of bins) {
+        const yTop = c1d.candles.priceToCoordinate(bin.price_high);
+        const yBot = c1d.candles.priceToCoordinate(bin.price_low);
+        if (yTop === null || yBot === null) continue;
+
+        const barH = Math.max(2, Math.abs(yBot - yTop) - 1.5);
+        const y = Math.min(yTop, yBot) + 0.5;
+        const totalW = Math.max(2, bin.ratio * maxBarWidth);
+        const buyW = totalW * bin.buy_ratio;
+        const sellW = totalW - buyW;
+
+        const xStart = rightEdge - totalW;
+
+        // Hologram sell segment (left)
+        ctx.fillStyle = bin.is_poc
+          ? "rgba(245, 158, 11, 0.55)"
+          : "rgba(239, 68, 68, 0.28)";
+        ctx.fillRect(xStart, y, sellW, barH);
+
+        // Hologram buy segment (right, flush to price scale)
+        ctx.fillStyle = bin.is_poc
+          ? "rgba(251, 191, 36, 0.78)"
+          : "rgba(16, 185, 129, 0.34)";
+        ctx.fillRect(xStart + sellW, y, buyW, barH);
+
+        // Subtle holographic edge glow
+        ctx.strokeStyle = bin.is_poc
+          ? "rgba(251, 191, 36, 0.95)"
+          : "rgba(56, 189, 248, 0.25)";
+        ctx.lineWidth = bin.is_poc ? 1.2 : 0.6;
+        ctx.strokeRect(xStart, y, totalW, barH);
+
+        if (bin.is_poc) {
+          ctx.fillStyle = "#fbbf24";
+          ctx.font = "600 10px Inter, sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(`POC ${fmtPrice(bin.price_mid)}`, xStart - 5, y + barH * 0.78);
+        }
+      }
+    }
+
+    function renderLiquidityChart(ctx, candleData, liqData) {
+      ctx.candles.setData(candleData);
+      clearPriceLines(ctx);
+
+      const markers = [];
+
+      // Confirmed Swing High / Low markers
+      for (const sw of liqData.swings || []) {
+        const isHigh = sw.type === "SWING_HIGH";
+        markers.push({
+          time: sw.time,
+          position: isHigh ? "aboveBar" : "belowBar",
+          color: isHigh ? "#f87171" : "#34d399",
+          shape: "circle",
+          text: isHigh ? "SH" : "SL",
+        });
+      }
+
+      // Sweep Reversal markers
+      for (const sp of liqData.sweeps || []) {
+        const isLong = sp.direction === "LONG";
+        markers.push({
+          time: sp.time,
+          position: isLong ? "belowBar" : "aboveBar",
+          color: "#a855f7",
+          shape: isLong ? "arrowUp" : "arrowDown",
+          text: isLong ? "SWEEP LONG" : "SWEEP SHORT",
+        });
+      }
+
+      markers.sort((a, b) => a.time - b.time);
+      ctx.candles.setMarkers(markers);
+
+      // Active unswept Swing Highs & Lows
+      for (const sh of (liqData.active_swing_highs || []).slice(-2)) {
+        addPriceLine(ctx, {
+          price: sh.level,
+          color: "rgba(239, 68, 68, 0.65)",
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "Swing High",
+        });
+      }
+      for (const sl of (liqData.active_swing_lows || []).slice(-2)) {
+        addPriceLine(ctx, {
+          price: sl.level,
+          color: "rgba(16, 185, 129, 0.65)",
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "Swing Low",
+        });
+      }
+
+      // Latest Sweep Stop Loss line
+      if (liqData.latest_sweep) {
+        const ls = liqData.latest_sweep;
+        addPriceLine(ctx, {
+          price: ls.sl,
+          color: "#f59e0b",
+          lineWidth: 2,
+          lineStyle: LightweightCharts.LineStyle.Solid,
+          axisLabelVisible: true,
+          title: `SL (${ls.direction})`,
+        });
+        if (ls.tp1) {
+          addPriceLine(ctx, {
+            price: ls.tp1,
+            color: "#38bdf8",
+            lineWidth: 1,
+            lineStyle: LightweightCharts.LineStyle.Dotted,
+            axisLabelVisible: true,
+            title: "Sweep TP",
+          });
+        }
+      }
+    }
+
+    function renderWavesChart(candleData, waves) {
+      cWaves.candles.setData(candleData);
+      clearPriceLines(cWaves);
+
+      const bullColor = "#10b981";
+      const bearColor = "#ef4444";
+
+      waveFastSeries.setData(
+        (waves.ribbon_fast || []).map((p) => ({
+          time: p.time,
+          value: p.value,
+          color: p.trend === 1 ? bullColor : bearColor,
+        }))
+      );
+      waveSlowSeries.setData(
+        (waves.ribbon_slow || []).map((p) => ({
+          time: p.time,
+          value: p.value,
+          color: p.trend === 1 ? "rgba(16,185,129,0.55)" : "rgba(239,68,68,0.55)",
+        }))
+      );
+      waveMidSeries.setData(
+        (waves.ribbon_mid || []).map((p) => ({
+          time: p.time,
+          value: p.value,
+          color: p.trend === 1 ? "rgba(52,211,153,0.75)" : "rgba(248,113,113,0.75)",
+        }))
+      );
+
+      const markers = (waves.signals || [])
+        .map((s) => ({
+          time: s.time,
+          position: s.direction === "LONG" ? "belowBar" : "aboveBar",
+          color: s.direction === "LONG" ? "#10b981" : "#ef4444",
+          shape: s.direction === "LONG" ? "arrowUp" : "arrowDown",
+          text: `WAVE ${s.direction}`,
+        }))
+        .sort((a, b) => a.time - b.time);
+
+      cWaves.candles.setMarkers(markers);
+
+      if (waves.active_signal) {
+        const sig = waves.active_signal;
+        addPriceLine(cWaves, {
+          price: sig.entry,
+          color: "#94a3b8",
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: `Entry ${sig.direction}`,
+        });
+        addPriceLine(cWaves, {
+          price: sig.tp1,
+          color: "#38bdf8",
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "TP1 (2x ATR)",
+        });
+        addPriceLine(cWaves, {
+          price: sig.tp2,
+          color: "#22d3ee",
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "TP2 (4x ATR)",
+        });
+        addPriceLine(cWaves, {
+          price: sig.tp3,
+          color: "#10b981",
+          lineWidth: 2,
+          lineStyle: LightweightCharts.LineStyle.Solid,
+          axisLabelVisible: true,
+          title: "TP3 (6x ATR)",
+        });
+      }
+    }
+
+    function renderStructure1dChart(candleData, structureData) {
+      c1d.candles.setData(candleData);
+      clearPriceLines(c1d);
+      clearExtraSeries(c1d);
+
+      const markers = [];
+
+      for (const st of structureData.structures || []) {
+        const isBull = st.bias === "BULLISH";
+        const color = isBull ? "#38bdf8" : "#f43f5e";
+
+        // Draw horizontal BOS/CHoCH segment from swing origin to break candle
+        if (st.start_time < st.broken_time) {
+          const seg = c1d.chart.addLineSeries({
+            color,
+            lineWidth: st.type === "BOS" ? 2 : 1,
+            lineStyle:
+              st.type === "BOS"
+                ? LightweightCharts.LineStyle.Solid
+                : LightweightCharts.LineStyle.Dashed,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+          });
+          seg.setData([
+            { time: st.start_time, value: st.level },
+            { time: st.broken_time, value: st.level },
+          ]);
+          c1d.extraSeries.push(seg);
+        }
+
+        markers.push({
+          time: st.broken_time,
+          position: isBull ? "aboveBar" : "belowBar",
+          color,
+          shape: isBull ? "arrowUp" : "arrowDown",
+          text: `${st.type} ${isBull ? "BULL" : "BEAR"}`,
+        });
+      }
+
+      markers.sort((a, b) => a.time - b.time);
+      c1d.candles.setMarkers(markers);
+
+      latestHologram = structureData.volume_hologram || null;
+      if (latestHologram && latestHologram.poc_price) {
+        addPriceLine(c1d, {
+          price: latestHologram.poc_price,
+          color: "rgba(245, 158, 11, 0.75)",
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: "POC",
+        });
+      }
+
+      requestAnimationFrame(drawVolumeHologram);
+    }
+
+    function renderSignalTable() {
+      const tbody = document.getElementById("signal-tbody");
+      const filtered = latestSignals.filter((s) => {
+        if (activeFilter === "ALL") return true;
+        return (s.indicator || "").toLowerCase().includes(activeFilter.toLowerCase());
+      });
+
+      document.getElementById("signal-count").textContent = String(filtered.length);
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-state">Belum ada sinyal pada filter ini.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((s) => {
+          const shortTime = (s.time_str || "").replace(" UTC", "");
+          const levels = [];
+          if (s.tp1) levels.push(`<span class="lvl-tp">TP1: ${fmtPrice(s.tp1)}</span>`);
+          if (s.tp2) levels.push(`<span class="lvl-tp">TP2: ${fmtPrice(s.tp2)}</span>`);
+          if (s.tp3) levels.push(`<span class="lvl-tp">TP3: ${fmtPrice(s.tp3)}</span>`);
+          if (s.sl) levels.push(`<span class="lvl-sl">SL: ${fmtPrice(s.sl)}</span>`);
+          if (!levels.length && s.note) {
+            levels.push(`<span class="lvl-note">${s.note}</span>`);
+          }
+
+          return `
+            <tr>
+              <td>
+                <div>${shortTime}</div>
+                <div class="sig-meta"><span class="tf-tag">${s.timeframe}</span></div>
+              </td>
+              <td>
+                <span class="dir-badge ${s.direction}">${s.direction}</span>
+                <div class="sig-meta">${s.indicator}</div>
+              </td>
+              <td><strong>${fmtPrice(s.entry)}</strong></td>
+              <td><div class="levels-list">${levels.join("")}</div></td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    async function fetchDashboard() {
+      const dot = document.getElementById("live-dot");
+      const statusEl = document.getElementById("live-status");
+
+      try {
+        statusEl.textContent = "Sinkronisasi...";
+        const res = await fetch("/api/dashboard", { cache: "no-store" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+
+        // Topbar ticker
+        document.getElementById("last-price").textContent = `$${fmtPrice(data.last_price)}`;
+        const chg = Number(data.change_24h_pct || 0);
+        const chgEl = document.getElementById("price-change");
+        chgEl.textContent = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}% (24h)`;
+        chgEl.className = `ticker-change ${chg >= 0 ? "up" : "down"}`;
+
+        // Metrics pills
+        const wavesTrend = data.waves_1h?.current_trend || "--";
+        const wavesEl = document.getElementById("metric-waves");
+        wavesEl.textContent = wavesTrend;
+        wavesEl.style.color = wavesTrend === "BULLISH" ? "var(--bull)" : "var(--bear)";
+
+        document.getElementById("metric-atr").textContent = `$${fmtPrice(data.waves_1h?.latest_atr)}`;
+
+        const bosBias = data.structure_1d?.latest_bias || "NEUTRAL";
+        const bosEl = document.getElementById("metric-bos");
+        bosEl.textContent = bosBias;
+        bosEl.style.color =
+          bosBias === "BULLISH" ? "var(--bull)" : bosBias === "BEARISH" ? "var(--bear)" : "var(--text-muted)";
+
+        document.getElementById("metric-poc").textContent = `$${fmtPrice(
+          data.structure_1d?.volume_hologram?.poc_price
+        )}`;
+
+        // Render all 4 charts
+        renderLiquidityChart(c1m, data.candles["1m"] || [], data.liquidity_1m || {});
+        renderWavesChart(data.candles["1h"] || [], data.waves_1h || {});
+        renderLiquidityChart(cLiq1h, data.candles["1h"] || [], data.liquidity_1h || {});
+        renderStructure1dChart(data.candles["1d"] || [], data.structure_1d || {});
+
+        if (isFirstLoad) {
+          c1m.chart.timeScale().fitContent();
+          cWaves.chart.timeScale().fitContent();
+          cLiq1h.chart.timeScale().fitContent();
+          c1d.chart.timeScale().fitContent();
+          isFirstLoad = false;
+          setTimeout(drawVolumeHologram, 80);
+        }
+
+        // Render right-hand Signal Log
+        latestSignals = data.signal_log || [];
+        renderSignalTable();
+
+        document.getElementById("footer-updated").textContent = `Update: ${data.updated_at}`;
+        dot.className = autoRefresh ? "dot" : "dot paused";
+        statusEl.textContent = autoRefresh ? "Live (5s)" : "Paused";
+      } catch (err) {
+        dot.className = "dot error";
+        statusEl.textContent = `Error: ${err.message}`;
+        console.error("Dashboard fetch failed:", err);
+      }
+    }
+
+    function startPolling() {
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => {
+        if (autoRefresh) fetchDashboard();
+      }, REFRESH_MS);
+    }
+
+    // Event bindings
+    document.getElementById("btn-refresh").addEventListener("click", fetchDashboard);
+    document.getElementById("btn-toggle-auto").addEventListener("click", (e) => {
+      autoRefresh = !autoRefresh;
+      e.target.textContent = autoRefresh ? "Pause" : "Resume";
+      document.getElementById("live-dot").className = autoRefresh ? "dot" : "dot paused";
+      document.getElementById("live-status").textContent = autoRefresh ? "Live (5s)" : "Paused";
+    });
+
+    document.getElementById("filter-tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-tab");
+      if (!btn) return;
+      document.querySelectorAll(".filter-tab").forEach((el) => el.classList.remove("active"));
+      btn.classList.add("active");
+      activeFilter = btn.dataset.filter;
+      renderSignalTable();
+    });
+
+    // Initial load + start auto-update
+    fetchDashboard();
+    startPolling();
+  </script>
+</body>
+</html>

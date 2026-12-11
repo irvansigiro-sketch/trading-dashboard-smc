@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+ccxt
+smartmoneyconcepts
+pandas
+numpy
