@@ -12,7 +12,7 @@ import ccxt
 import numpy as np
 import pandas as pd
 import requests
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from smartmoneyconcepts import smc
@@ -659,6 +659,11 @@ async def serve_index() -> FileResponse:
     return FileResponse(index_path)
 
 
+@app.head("/")
+async def serve_index_head() -> Response:
+    return Response(status_code=200)
+
+
 @app.get("/api/dashboard")
 async def get_dashboard() -> dict[str, Any]:
     try:
@@ -676,6 +681,11 @@ async def health() -> dict[str, Any]:
         "telegram_configured": bool(token and chat_id),
         "bot_min_timeframe": "1h",
     }
+
+
+@app.head("/api/health")
+async def health_head() -> Response:
+    return Response(status_code=200)
 
 
 @app.get("/api/test-telegram")
